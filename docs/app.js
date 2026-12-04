@@ -577,17 +577,6 @@
     const inline = window.__NIGHT_DATA__;
     let data = inline ? inline.app : await fetch('data/app.json').then((r) => r.json());
 
-    // 配了 12306 中转时，优先用 Worker 上的当日快照，其次用浏览器本地缓存
-    if (window.NightLive && window.NightLive.available()) {
-      try {
-        const snap = await window.NightLive.loadSnapshot();
-        if (snap) data = snap;
-        else {
-          const cached = await window.NightLive.loadCached();
-          if (cached) data = cached;
-        }
-      } catch {}
-    }
 
     bindEvents();
     applyData(data);
@@ -724,31 +713,6 @@
       })
     );
 
-    // 从 12306 实时同步
-    const btn = $('#syncBtn');
-    if (btn) {
-      if (window.NightLive && window.NightLive.available()) {
-        btn.hidden = false;
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          const label = btn.textContent;
-          try {
-            const data = await window.NightLive.sync(D.data.geo, (msg) => (btn.textContent = msg));
-            btn.textContent = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
-            toast('已从 12306 拉取最新车次');
-            applyData(data);
-            search();
-          } catch (e) {
-            btn.textContent = label;
-            toast('同步失败：' + e.message);
-          } finally {
-            btn.disabled = false;
-          }
-        });
-      } else {
-        btn.hidden = true;
-      }
-    }
   }
 
   boot().catch((e) => {

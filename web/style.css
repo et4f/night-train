@@ -93,13 +93,6 @@ h1 {
 }
 .meta-top b { color: var(--dim); font-weight: 600; }
 
-.syncbtn {
-  margin-left: 12px;
-  font-size: 11.5px;
-  padding: 6px 12px;
-  align-self: center;
-}
-.syncbtn[disabled] { opacity: .6; cursor: progress; }
 
 /* ---------- 鎺у埗鍖?---------- */
 .panel {
@@ -416,7 +409,7 @@ footer.notes b { color: var(--dim); font-weight: 600; }
 }
 
 /* ---------- 天气条 ---------- */
-.themebtn, .syncbtn { margin-left: 10px; align-self: center; white-space: nowrap; }
+.themebtn { margin-left: 10px; align-self: center; white-space: nowrap; }
 .themebtn { font-size: 12px; padding: 6px 13px; }
 
 .wxbar {

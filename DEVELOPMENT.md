@@ -9,11 +9,10 @@ README 里放不下的东西都在这。这份文件是给想改代码、想复�
 ```
 night-train/
 ├─ docs/                   ← 编译好的整站，GitHub Pages 直接发布这个目录
-│  ├─ index.html  app.js  live.js  weather.js  style.css
+│  ├─ index.html  app.js  weather.js  style.css
 │  ├─ assets/china-standard-map.png
 │  └─ data/app.json
 ├─ web/                    ← 源文件（改这里，再跑 07 生成 docs）
-├─ worker/12306-proxy.js   ← Cloudflare Worker：转发 + KV 快照
 ├─ data/
 │  ├─ app.json             ← 数据集（约 400 KB）
 │  ├─ cities.json          ← 城市经纬度
@@ -66,22 +65,12 @@ night-train/
 | `search.12306.cn/search/v1/train/search` | 车次列表 | ✅ 返回 `Access-Control-Allow-Origin` |
 | `kyfw.12306.cn/otn/czxx/queryByTrainNo` | 经停时刻表 | ❌ 没有任何 CORS 头 |
 
-所以纯静态页面拿不到时刻表，必须有个东西转发。`worker/12306-proxy.js` 就是干这个的
-（Cloudflare Workers，免费额度够用）：
+两个接口都在 GitHub Actions 里抓，不在浏览器里抓，所以这个跨域差异对页面本身没有影响。
 
-| 路由 | 作用 |
-| --- | --- |
-| `GET /proxy?u=` | 转发 12306 请求，带白名单 |
-| `GET /snapshot` | 读 KV 里的整份快照 |
-| `POST /snapshot?key=` | 写快照，需要 `SYNC_KEY` |
-
-页面上配 `window.NIGHT_API = 'https://你的worker.workers.dev'` 后会出现「⟳ 同步 12306」
-按钮，浏览器直连拉数据、存 IndexedDB，24 小时内不重复拉。
-
-### 为什么不用 Cloudflare 的 Cron
-
-跑不动，不是配置问题：Workers 免费版每次调用最多 **50 个子请求**、**CPU 10ms**，
-而完整抓一轮要 **约 1200 次请求**。
+> 曾经为了在浏览器里直连换时刻表，写过一套 Cloudflare Worker 中转 + IndexedDB 缓存；
+> 2026-12 已删除。数据由每天一次的线上抓取产出静态文件，浏览器没必要再去碰 12306。
+> 顺带记一笔：Cloudflare 免费版 Workers 每次调用最多 **50 个子请求**、**CPU 10ms**，
+> 而完整抓一轮要 **约 1400 次请求**，本来也跑不了定时抓取。
 
 ---
 
@@ -179,7 +168,7 @@ Workers & Pages → Create → **Pages** 标签 → **Connect to Git** → 选 `
 | Build output directory | `docs` |
 
 一定要选 **Pages** 标签，不是 Workers——Workers 的 `npx wrangler deploy`
-会去找 Worker 脚本（仓库里恰好有 `worker/12306-proxy.js`），会部署错东西。
+会去找 Worker 脚本；这个仓库只有静态文件，选错了会部署出一个空服务。
 
 实际结果：Cloudflare 把它建成了 **Workers 项目**（不是 Pages），
 Deploy command 是 `npx wrangler deploy`，站点跑在

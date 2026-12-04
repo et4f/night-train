@@ -19,7 +19,6 @@
       </div>
     </div>
     <div class="meta-top" id="metaTop"></div>
-    <button class="chip syncbtn" id="syncBtn" hidden>⟳ 同步 12306</button>
     <button class="chip themebtn" id="themeBtn" title="切换白天 / 夜间">🌙 夜间</button>
   </header>
 
@@ -133,12 +132,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script>
-  // 部署了 12306 中转 Worker 之后，把地址填在这里，页面就会直连 12306 取实时数据
-  window.NIGHT_API = '';
-</script>
 <script src="weather.js"></script>
-<script src="live.js"></script>
 <script src="app.js"></script>
 <script>
   // 主题：默认夜间，记住了就用上次的选择；也可以用 ?theme=light 指定

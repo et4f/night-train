@@ -3,7 +3,7 @@
  * 这样不需要 Actions 也能上线；配合 refresh.yml 每天自动重建。
  *
  * 输出：docs/
- *   index.html  app.js  live.js  style.css  assets/  data/app.json  .nojekyll
+ *   index.html  app.js  weather.js  style.css  assets/  data/app.json  .nojekyll
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';

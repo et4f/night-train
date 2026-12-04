@@ -88,7 +88,6 @@ async function main() {
 
   let out = html
     .replace('<link rel="stylesheet" href="style.css" />', `<style>\n${css}\n</style>`)
-    .replace('<script src="live.js"></script>\n', '') // 单文件版不联网，不需要实时同步
     .replace('<script src="weather.js"></script>', `<script>\n${wx}\n</script>`)
     .replace(
       '<script src="app.js"></script>',
