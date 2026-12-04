@@ -33,10 +33,12 @@ const BASE = (() => {
 // 11 月下旬起普速车次先从 T/K 改成 Z/N/V，所以这些前缀都必须抓。
 // 顺序很重要：12306 的搜索接口有调用额度，抓完前面几个就会 403。
 // 所以把最关键的普速（Z/N/V）放最前，高速（X/G/T/K）放后面。
-// C（城际）和 S（市郊）不做收录——它们没有夜行长途，收了也会在夜间判定里全部被过滤。
+// C（城际）S（市郊）放在最后：它们数量最多（C 约 3300、S 约 1000），
+// 夜宿火车本身用不上，但全量视图（data/full.json）要给车次罗盘用。
+// 抓完前面的前缀后如果被限流，丢的是 C/S，不影响夜宿火车自己的数据。
 const PREFIXES = process.argv.slice(3).length
   ? process.argv.slice(3)
-  : ['Z', 'N', 'V', 'Y', 'D', 'T', 'K', 'G', 'X'];
+  : ['Z', 'N', 'V', 'Y', 'D', 'T', 'K', 'G', 'X', 'C', 'S'];
 const DAYS = 1; // 只抓今天；未来日期的开行情况靠 daymask.json 逐日累积
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -1,7 +1,11 @@
 # 每日更新时刻表
 #
 # 每天北京时间 06:00 触发，随后在 0–30 分钟内随机等待再开抓，
-# 所以实际开始时间落在 06:00–06:30 之间（抓取本身约 4–10 分钟）。
+# 所以实际开始时间落在 06:00–06:30 之间（抓取本身约 90–120 分钟）。
+#
+# 这个 workflow 是全项目唯一的抓取方：一次抓全量，产出两份视图——
+#   data/app.json   夜宿火车自己的（只留可能夜行的区间）
+#   data/full.json  全量，推到 data 分支，给车次罗盘用
 # 随机是为了不形成固定的请求时间点，也让每天的负载分散开。
 #
 # 也可以在 Actions 页面手动点「Run workflow」。
@@ -26,7 +30,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # 随机等待最多 30 分钟 + 抓取约 15 分钟
+    timeout-minutes: 150 # 随机等待最多 30 分钟 + 索引与时刻表抓取（含城际/市郊）约 90–120 分钟
     steps:
       - name: 随机等待（仅定时任务，手动触发不等）
         if: github.event_name == 'schedule'
@@ -67,6 +71,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          # full.json 体积 4 MB 左右，每天进 main 会让仓库无限膨胀，
+          # 所以单独走 data 分支（见下一步），这里先把它排除掉。
+          rm -f data/full.json
           git add -A data docs
           if git diff --cached --quiet; then
             echo "没有变化"
@@ -74,3 +81,24 @@ jobs:
             git commit -m "chore: 更新 12306 时刻表 ($(date -u +%F))"
             git push
           fi
+
+      # 全量数据集：给「车次罗盘」用。孤儿分支 + 每次 force push，
+      # 仓库里永远只有一份快照，不会因为每天提交而膨胀。
+      # 消费方：https://raw.githubusercontent.com/et4f/night-train/data/full.json
+      - name: 发布全量数据集到 data 分支
+        run: |
+          if [ ! -f data/full.json ]; then
+            echo "没有 full.json，跳过"
+            exit 0
+          fi
+          cp data/full.json "$RUNNER_TEMP/full.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan data-snapshot
+          git rm -rf --cached . >/dev/null
+          rm -rf ./* 2>/dev/null || true
+          cp "$RUNNER_TEMP/full.json" full.json
+          git add full.json
+          git commit -q -m "snapshot $(date -u +%F)"
+          git push --force origin HEAD:data
+          echo "已发布 data 分支：$(du -h full.json | cut -f1)"

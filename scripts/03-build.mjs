@@ -69,7 +69,8 @@ async function main() {
     /* 没有索引就当作每天都开 */
   }
 
-  const trains = [];
+  const trains = [];   // 夜宿火车的视图：只保留可能夜行的区间
+  const allTrains = []; // 全量视图：给车次罗盘用，不做夜行过滤
   let daysCount = 3;
   let empty = 0;
   let dropped = 0;
@@ -85,15 +86,19 @@ async function main() {
       continue;
     }
     // 车站名 -> 电报码
+    // 12306 的时刻表里有些站名带填充空格（「青  岛北」「哈  尔  滨」），
+    // 不洗掉会查不到字典、整趟车被丢掉。
+    const clean = (n) => String(n || '').replace(/[\s\u3000]+/g, '');
     const stops = [];
     let ok = true;
     for (const st of s.stops) {
-      const code = st.station && nameToCode[st.station];
+      const name = clean(st.station);
+      const code = name && nameToCode[name];
       if (!code) {
         ok = false;
         break;
       }
-      stops.push({ station: st.station, code, arr: st.arr, dep: st.dep });
+      stops.push({ station: name, code, arr: st.arr, dep: st.dep });
     }
     if (!ok) continue;
     const abs = absolutize(stops.map((x) => ({ station: x.code, arr: x.arr, dep: x.dep })));
@@ -101,11 +106,19 @@ async function main() {
     // 高速/动车/城际/市郊绝大多数是白天短途，只保留可能夜行的（动卧、夜间高铁）。
     // 普速 Z/N/V/Y 是长途主力，全部保留。
     const FAST = type === 'X' || type === 'G' || type === 'T' || type === 'K' || type === 'D' || type === 'C' || type === 'S';
+    const rec = {
+      n: s.trainNo,
+      c: s.code,
+      t: type,
+      d: daysMap.get(s.trainNo) || Array.from({ length: daysCount }, (_, i) => i),
+      s: abs,
+    };
+    allTrains.push(rec);
     if (FAST && !couldBeOvernight(abs)) {
       dropped++;
       continue;
     }
-    trains.push({ n: s.trainNo, c: s.code, t: type, d: daysMap.get(s.trainNo) || Array.from({ length: daysCount }, (_, i) => i), s: abs });
+    trains.push(rec);
   }
 
   // 车站与城市字典（只保留真正出现在时刻表里的车站）
@@ -177,6 +190,38 @@ async function main() {
   );
   const size = (await fs.stat(path.join(DATA, 'app.json'))).size;
   console.log('app.json', (size / 1024).toFixed(0), 'KB');
+
+  // 全量视图：给「车次罗盘」用。同一份时刻表只抓一次，那边按自己的规则筛。
+  allTrains.sort((a, b) => a.n.localeCompare(b.n));
+  const usedAll = new Set();
+  for (const t of allTrains) for (const st1 of t.s) usedAll.add(st1[0]);
+  const stAll = {};
+  const citiesAll = {};
+  for (const code of usedAll) {
+    const info = stations[code];
+    if (!info) continue;
+    stAll[code] = [info.name, info.city];
+    (citiesAll[info.city] ||= []).push(code);
+  }
+  const full = {
+    meta: {
+      generated: out.meta.generated,
+      baseDate,
+      daysReliable,
+      days: daysCount,
+      trainCount: allTrains.length,
+      stationCount: Object.keys(stAll).length,
+      cityCount: Object.keys(citiesAll).length,
+    },
+    stations: stAll,
+    cities: citiesAll,
+    trains: allTrains,
+  };
+  await fs.writeFile(path.join(DATA, 'full.json'), JSON.stringify(full));
+  const fsize = (await fs.stat(path.join(DATA, 'full.json'))).size;
+  console.log(
+    `full.json 全量 ${allTrains.length} 趟（车站 ${full.meta.stationCount}，城市 ${full.meta.cityCount}），${(fsize / 1024 / 1024).toFixed(2)} MB`
+  );
 }
 
 main().catch((e) => {

@@ -46,3 +46,6 @@ l*.zip
 l[0-9]/
 l[0-9].zip
 
+
+# 全量数据集（推送到 data 分支，不进 main）
+data/full.json
