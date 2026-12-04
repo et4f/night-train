@@ -30,7 +30,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 150 # 随机等待最多 30 分钟 + 索引与时刻表抓取（含城际/市郊）约 90–120 分钟
+    timeout-minutes: 300 # 每周第一次是冷启动全量抓取（1.5 万趟，约 2.5 小时），其余日子靠缓存只补新增
     steps:
       - name: 随机等待（仅定时任务，手动触发不等）
         if: github.event_name == 'schedule'
@@ -54,6 +54,21 @@ jobs:
           echo "kyfw.12306.cn:"
           curl -s -o /dev/null -w "  HTTP %{http_code}\n" --max-time 20 \
             "https://kyfw.12306.cn/otn/resources/js/framework/station_name.js" || true
+
+      # 时刻表缓存：一万五千趟全量重抓要两个多小时，但每天真正变动的只有几百趟。
+      # 缓存按「周」分桶：同一周内恢复上一次的缓存，只补新增的车次；
+      # 跨周换 key，每周做一次全量刷新，避免时刻表悄悄改点却一直用旧的。
+      - name: 计算本周缓存键
+        id: wk
+        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: 恢复时刻表缓存
+        uses: actions/cache@v4
+        with:
+          path: data/schedules
+          key: sch-${{ steps.wk.outputs.w }}-${{ github.run_id }}
+          restore-keys: |
+            sch-${{ steps.wk.outputs.w }}-
 
       - name: 抓车次索引
         run: node scripts/01-fetch-index.mjs
