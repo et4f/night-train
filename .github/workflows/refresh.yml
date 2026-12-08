@@ -87,7 +87,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # full.json 体积 4 MB 左右，每天进 main 会让仓库无限膨胀，
-          # 所以单独走 data 分支（见下一步），这里先把它排除掉。
+          # 所以单独走 data 分支（见下一步）。先把副本搬到 RUNNER_TEMP，
+          # 否则下一步会因为文件已被删除而静默跳过（这就是数据停在 12-04 的原因）。
+          if [ -f data/full.json ]; then cp -f data/full.json "$RUNNER_TEMP/full.json"; fi
           rm -f data/full.json
           git add -A data docs
           if git diff --cached --quiet; then
@@ -102,11 +104,13 @@ jobs:
       # 消费方：https://raw.githubusercontent.com/et4f/night-train/data/full.json
       - name: 发布全量数据集到 data 分支
         run: |
-          if [ ! -f data/full.json ]; then
-            echo "没有 full.json，跳过"
-            exit 0
+          SRC=data/full.json
+          [ -f "$SRC" ] || SRC="$RUNNER_TEMP/full.json"
+          if [ ! -f "$SRC" ]; then
+            echo "::error::找不到 full.json，data 分支不会更新"
+            exit 1
           fi
-          cp data/full.json "$RUNNER_TEMP/full.json"
+          cp -f "$SRC" "$RUNNER_TEMP/full.json"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout --orphan data-snapshot
