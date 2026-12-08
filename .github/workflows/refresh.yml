@@ -16,8 +16,7 @@
 name: 每日更新时刻表
 
 on:
-  schedule:
-    - cron: '0 22 * * *' # UTC 22:00 = 北京时间 06:00，具体开始时间由下面的随机等待决定
+  # 定时抓取已迁移到 et4f/train-compass，本工作流只保留手动触发
   workflow_dispatch:
 
 permissions:
