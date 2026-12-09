@@ -37,6 +37,69 @@
     const h = Math.floor(m / 60), mm = m % 60;
     return h + 'h' + String(mm).padStart(2, '0');
   };
+  /* ---------- 票价估算（与车次罗盘同一套口径） ---------- */
+  const GEO = () => D.data.geo || {};
+  const havKm = (a, b) => {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (b[1] - a[1]) * rad, dLon = (b[0] - a[0]) * rad;
+    const x =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+  };
+  /* 一段的里程：该段途经城市坐标的折线长度（不绕回已过的段） */
+  const legKm = (t, i, j) => {
+    const g = GEO(), st = D.data.stations;
+    const pts = [];
+    for (let k = Math.max(0, i - 1); k <= Math.min(t.s.length - 1, j + 1); k++) {
+      const info = st[t.s[k][0]];
+      if (!info) return 0;
+      const p = g[info[1]];
+      if (!p) return 0;
+      pts.push(p);
+    }
+    let km = 0;
+    const a = Math.max(0, i - 1);
+    for (let k = 1; k < pts.length; k++) km += havKm(pts[k - 1], pts[k]);
+    return km * 0.96;
+  };
+  /* 普速：铁路递远递减票价表（硬座基准）× 2.25 近似实际硬座 */
+  const baseFare = (km) => {
+    let rest = km, price = 0;
+    const seg = [
+      [200, 0.05861],
+      [300, 0.05233],
+      [500, 0.04655],
+      [500, 0.04078],
+      [1000, 0.03589],
+      [Infinity, 0.03221],
+    ];
+    for (const [len, rate] of seg) {
+      if (rest <= 0) break;
+      const use = Math.min(rest, len);
+      price += use * rate;
+      rest -= use;
+    }
+    return Math.round(price * 2.25 * 10) / 10;
+  };
+  const FARE_RATE = { G: 0.5, C: 0.5, D: 0.45 };
+  function fareOf(t, i, j) {
+    const km = legKm(t, i, j);
+    if (!km) return null;
+    const isP = !FARE_RATE[t.t];
+    const y =
+      isP ? baseFare(km) : Math.round(km * FARE_RATE[t.t] * 10) / 10;
+    return { y, km: Math.round(km), label: isP ? '硬座' : '二等座' };
+  }
+  /* 夜宿场景默认看卧铺：普速给硬卧（硬座 ×1.75 的通行比例），动车给二等座 */
+  function fareText(t, i, j) {
+    const f = fareOf(t, i, j);
+    if (!f) return '';
+    const isP = !FARE_RATE[t.t];
+    const v = isP ? Math.round(f.y * 1.75) : Math.round(f.y);
+    return `${isP ? '硬卧' : '二等座'} ≈¥${v}`;
+  }
+
   const toMin = (v) => {
     if (!v || !/^\d{1,2}:\d{2}/.test(v)) return null;
     const [h, m] = v.split(':').map(Number);
@@ -141,6 +204,7 @@
             dayPlus: arrDay - depDay,
             dur,
             score: scoreOf(depMod, arrMod, dur),
+            fare: fareText(t, i, j),
           };
           const cur = byCity.get(otherCity);
           if (!cur) byCity.set(otherCity, [rec]);
@@ -210,7 +274,9 @@
           <div class="tm"><b>${hhmm(r.dep)}</b><i>→</i><b>${hhmm(r.arr)}</b>${
           r.dayPlus > 0 ? `<em>+${r.dayPlus}天</em>` : ''
         }</div>
-          <div class="du"><b>${durText(r.dur)}</b></div>
+          <div class="du"><b>${durText(r.dur)}</b>${
+          r.fare ? `<small class="pf">${r.fare}</small>` : ''
+        }</div>
         </div>`;
       }
       html += `</div></div>`;
