@@ -86,13 +86,16 @@ async function main() {
   const bundle = JSON.stringify({ app: JSON.parse(appJSON) });
   const imgURI = 'data:image/png;base64,' + img.toString('base64');
 
+  // 注意：index.html 里的静态资源带 ?v= 版本号，这里必须用正则匹配，
+  // 否则替换失败会静默产出一个只有几千字节的空壳 html。
   let out = html
-    .replace('<link rel="stylesheet" href="style.css" />', `<style>\n${css}\n</style>`)
-    .replace('<script src="weather.js"></script>', `<script>\n${wx}\n</script>`)
+    .replace(/<link rel="stylesheet" href="style\.css(?:\?v=[^"]*)?" \/>/, `<style>\n${css}\n</style>`)
+    .replace(/<script src="weather\.js(?:\?v=[^"]*)?"><\/script>/, `<script>\n${wx}\n</script>`)
     .replace(
-      '<script src="app.js"></script>',
+      /<script src="app\.js(?:\?v=[^"]*)?"><\/script>/,
       `<script>window.__NIGHT_DATA__=${bundle};</script>\n<script>\n${js}\n</script>`
     )
+    .replace(/<script src="search\.js(?:\?v=[^"]*)?"><\/script>/, '')
     .replace(/'assets\/china-standard-map\.png'/g, `'${imgURI}'`)
     .replace('「夜宿指数」由', '单文件离线版，双击即可用，无需安装、无需联网。<br />「夜宿指数」由');
 

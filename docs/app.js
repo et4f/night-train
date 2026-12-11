@@ -24,7 +24,7 @@
     arr: [5 * 60, 10 * 60],
     types: new Set(),
     maxDur: 16,
-    day: 0, // 出行日期：相对数据基准日的偏移
+    days: new Set(), // 出行日期（可多选）：相对数据基准日的偏移集合
     sort: 'score',
   };
 
@@ -168,7 +168,9 @@
     for (let ti = 0; ti < T.length; ti++) {
       const t = T[ti];
       if (!state.types.has(t.t)) continue;
-      if (Array.isArray(t.d) && !t.d.includes(state.day)) continue; // 这天不开
+      // 出行日期可多选：没选日期=不限（全部）；选了就要求任一所选那天开行。
+      // 没有日历数据的车次当作每天都开。
+      if (state.days.size && Array.isArray(t.d) && t.d.length && !t.d.some((x) => state.days.has(x))) continue;
       const stops = t.s;
       for (let i = 0; i < stops.length; i++) {
         const ci = stops[i][0];
@@ -205,6 +207,7 @@
             dur,
             score: scoreOf(depMod, arrMod, dur),
             fare: fareText(t, i, j),
+            days: t.d,
           };
           const cur = byCity.get(otherCity);
           if (!cur) byCity.set(otherCity, [rec]);
@@ -251,7 +254,7 @@
     const list = $('#list');
     if (!groups.length) {
       list.innerHTML = `<div class="empty"><span class="moon">🌙</span>
-        这一天没有符合条件的夜车。<br />试试换<b>出行日期</b>、放宽<b>发车/抵达时段</b>、延长<b>最长车上时间</b>，或换一个城市。</div>`;
+        这些天没有符合条件的夜车。<br />试试换<b>出行日期</b>、放宽<b>发车/抵达时段</b>、延长<b>最长车上时间</b>，或换一个城市。</div>`;
       return;
     }
 
@@ -276,7 +279,7 @@
         }</div>
           <div class="du"><b>${durText(r.dur)}</b>${
           r.fare ? `<small class="pf">${r.fare}</small>` : ''
-        }</div>
+        }${daysText(r.days) ? `<small class="wk">${daysText(r.days)}</small>` : ''}</div>
         </div>`;
       }
       html += `</div></div>`;
@@ -594,12 +597,10 @@
       state.dep = [toMin($('#depFrom').value) ?? 18 * 60, toMin($('#depTo').value) ?? 23 * 60 + 59];
       state.arr = [toMin($('#arrFrom').value) ?? 5 * 60, toMin($('#arrTo').value) ?? 10 * 60];
       state.maxDur = Number($('#maxDur').value) || 16;
-      state.day = Number($('#daySel').value);
-      if (!Number.isFinite(state.day)) state.day = 0;
       state.sort = $('#sort').value;
       search();
     };
-    ['#depFrom', '#depTo', '#arrFrom', '#arrTo', '#maxDur', '#sort', '#daySel'].forEach((s) =>
+    ['#depFrom', '#depTo', '#arrFrom', '#arrTo', '#maxDur', '#sort'].forEach((s) =>
       $(s).addEventListener('change', sync)
     );
   }
@@ -676,20 +677,24 @@
   }
 
   /* ---------------- 出行日期 ---------------- */
+  // 与车次罗盘一致：一行 chip，点一个＝单选，连点几个＝多选（取并集），右端「全部」一键全选。
   const WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  let dayChips = []; // [{ off, pre, md }]，只含数据真正覆盖到的日期
 
   /** 数据里记的是「相对基准日的第几天」，这里换算成真实日期，数据放旧了也能对上 */
   function renderDays() {
-    const sel = $('#daySel');
-    if (!sel || !D.data) return;
+    const box = $('#dayChips');
+    if (!box || !D.data) return;
+    const wrap = box.closest('.daybox');
+    dayChips = [];
     // 数据没覆盖多天（抓取被限流）时，直接隐藏日期选择器，避免误导
     if (D.data.meta && D.data.meta.daysReliable === false) {
-      sel.closest('div').hidden = true;
-      state.day = 0;
+      if (wrap) wrap.hidden = true;
+      state.days = new Set();
       return;
     }
-    sel.closest('div').hidden = false;
+    if (wrap) wrap.hidden = false;
     const base = D.data.meta && D.data.meta.baseDate;
     const today = startOfDay(new Date());
     let diff = 0;
@@ -697,31 +702,85 @@
       const b = new Date(`${base.slice(0, 4)}-${base.slice(4, 6)}-${base.slice(6, 8)}T00:00:00`);
       diff = Math.round((today - startOfDay(b)) / 86400000);
     }
-    let html = '';
-    let firstOk = null;
-    const total = Number(D.data.meta && D.data.meta.days) || 6;
+    const total = Number(D.data.meta && D.data.meta.days) || 7;
     for (let i = 0; i < total; i++) {
-      const d = new Date(today.getTime() + i * 86400000);
       const off = i + diff;
-      const ok = off >= 0 && off < total;
-      const label = i === 0 ? '今天' : i === 1 ? '明天' : i === 2 ? '后天' : `${i} 天后`;
-      const md = `${d.getMonth() + 1}/${d.getDate()} ${WD[d.getDay()]}`;
-      html += `<option value="${off}"${ok ? '' : ' disabled'}>${label} · ${md}${ok ? '' : '（无数据）'}</option>`;
-      if (ok && firstOk === null) firstOk = off;
+      if (off < 0 || off >= total) continue; // 数据没覆盖这天
+      const d = new Date(today.getTime() + i * 86400000);
+      dayChips.push({
+        off,
+        pre: i === 0 ? '今天' : i === 1 ? '明天' : i === 2 ? '后天' : WD[d.getDay()],
+        md: `${d.getMonth() + 1}/${d.getDate()}`,
+        wd: WD[d.getDay()],
+      });
     }
-    sel.innerHTML = html;
-    state.day = firstOk === null ? 0 : firstOk;
-    sel.value = String(state.day);
+    if (!dayChips.length) {
+      if (wrap) wrap.hidden = true;
+      state.days = new Set();
+      return;
+    }
+    state.days = new Set(); // 默认不限，点哪天就只看哪天
+    renderDayChips();
+  }
+
+  function renderDayChips() {
+    const box = $('#dayChips');
+    if (!box) return;
+    const all = state.days.size === 0 || state.days.size === dayChips.length;
+    let html = `<button class="chip dayall${all ? ' on' : ''}" type="button" data-day="all" aria-pressed="${all}" title="不限出行日期">全部</button>`;
+    for (const c of dayChips) {
+      const on = state.days.has(c.off);
+      html += `<button class="chip day${on ? ' on' : ''}" type="button" data-day="${c.off}" aria-pressed="${on}" title="${c.wd} ${c.md}"><b>${c.pre}</b><i>${c.md}</i></button>`;
+    }
+    box.innerHTML = html;
+  }
+
+  function bindDayChips() {
+    const box = $('#dayChips');
+    if (!box) return;
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('.chip');
+      if (!b || !D.data) return;
+      const v = b.dataset.day;
+      if (v === 'all') {
+        // 「全部」= 不限日期：清空所选；已经全选时再点也一样回到不限
+        state.days = new Set();
+      } else {
+        const off = Number(v);
+        if (state.days.has(off)) state.days.delete(off);
+        else state.days.add(off);
+      }
+      renderDayChips();
+      search();
+    });
+  }
+
+  /** 只在个别日子开行的车，标出开行日（如「周五六日」）；每天都开的不标 */
+  function daysText(d) {
+    if (!Array.isArray(d) || !d.length || d.length >= 7) return '';
+    const names = d
+      .map((off) => {
+        const c = dayChips.find((x) => x.off === off);
+        return c ? c.wd.replace('周', '') : '';
+      })
+      .filter((x, i, a) => x && a.indexOf(x) === i)
+      .sort((a, b) => '一二三四五六日'.indexOf(a) - '一二三四五六日'.indexOf(b));
+    return names.length ? `每${'周' + names.join('')}` : '';
   }
 
   function dayLabel() {
-    const sel = $('#daySel');
-    const o = sel && sel.selectedOptions && sel.selectedOptions[0];
-    return o ? o.textContent.replace('（无数据）', '').trim() + ' · ' : '';
+    if (!dayChips.length) return '';
+    const sel = dayChips.filter((c) => state.days.has(c.off));
+    if (!sel.length) return '每天 ';
+    if (sel.length === dayChips.length) return '每天 ';
+    if (sel.length === 1) return `${sel[0].pre} ${sel[0].md} `;
+    if (sel.length <= 3) return sel.map((c) => c.pre).join('·') + ' ';
+    return `${sel.slice(0, 2).map((c) => c.pre).join('·')} 等 ${sel.length} 天 `;
   }
 
   function bindEvents() {
     bindFilters();
+    bindDayChips();
 
     // 白天 / 夜间 切换（选择记在 localStorage）
     const tbtn = $('#themeBtn');

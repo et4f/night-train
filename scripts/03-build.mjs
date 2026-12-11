@@ -60,18 +60,58 @@ async function main() {
   const nameToCode = {};
   for (const [code, s] of Object.entries(stations)) if (!nameToCode[s.name]) nameToCode[s.name] = code;
   const files = (await fs.readdir(SCHED)).filter((f) => f.endsWith('.json'));
-  // 每趟车在哪几天开行（0=今天 … 5=第5天）
+  // 出行日历：daymask.json 每天记录「这天实际开行了哪些车次」，用最近十几天的观察反推
+  // 每趟车周几开（按星期几而不是按日期，数据放旧了也能对上）。
+  // 判定偏保守：某个星期几的**每一次**观察里都有这趟车，才算它那天开；
+  // 缺观察/抓取有洞的车宁可按「每天都开」处理，也不要把车藏起来。
   const daysMap = new Map();
+  let daysCount = 7;
+  let baseDate = null;
+  let daysReliable = false;
   try {
-    const idx = JSON.parse(await fs.readFile(path.join(DATA, 'index.json'), 'utf8'));
-    for (const t of idx) if (Array.isArray(t.days)) daysMap.set(t.trainNo, t.days);
-  } catch {
-    /* 没有索引就当作每天都开 */
-  }
+    const dm = JSON.parse(await fs.readFile(path.join(DATA, 'daymask.json'), 'utf8'));
+    let dates = Object.keys(dm).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+    // 抓取偶尔会把「全部车次」当成某一天的清单（那一天比平时明显多），这类日子当天的
+    // 车次集合不能用，否则会把只在其他日子开的车误判成那天也开。
+    if (dates.length >= 7) {
+      const sizes = dates.map((k) => dm[k].length).sort((a, b) => a - b);
+      const med = sizes[Math.floor(sizes.length / 2)];
+      dates = dates.filter((k) => dm[k].length <= med * 1.15);
+      const wdOf = (k) => {
+        const [y, m, d] = k.split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=周日
+      };
+      const byWd = new Map(); // 星期几 -> [那天的车次集合]
+      for (const k of dates) {
+        const w = wdOf(k);
+        if (!byWd.has(w)) byWd.set(w, []);
+        byWd.get(w).push(new Set(dm[k]));
+      }
+      const allNos = new Set();
+      for (const k of dates) for (const no of dm[k]) allNos.add(no);
+
+      // 以北京时间的今天为基准日，7 天窗口里每一天是星期几
+      const now = new Date(Date.now() + 8 * 3600e3);
+      const Y = now.getUTCFullYear(), Mo = now.getUTCMonth(), Da = now.getUTCDate();
+      const day0 = Date.UTC(Y, Mo, Da);
+      const offWd = [];
+      for (let i = 0; i < daysCount; i++) offWd.push(new Date(day0 + i * 864e5).getUTCDay());
+
+      for (const no of allNos) {
+        const runs = [];
+        for (const [w, days] of byWd) if (days.every((set) => set.has(no))) runs.push(w);
+        if (runs.length === 0 || runs.length === 7) continue; // 不限制 = 每天都开
+        const offs = offWd.map((w, i) => (runs.includes(w) ? i : -1)).filter((i) => i >= 0);
+        if (offs.length) daysMap.set(no, offs);
+      }
+      baseDate = `${Y}${String(Mo + 1).padStart(2, '0')}${String(Da).padStart(2, '0')}`;
+      daysReliable = true;
+    }
+  } catch {}
+  if (!daysReliable) daysMap.clear(); // 没有日历就当作每天都开，避免误杀车次
 
   const trains = [];   // 夜宿火车的视图：只保留可能夜行的区间
   const allTrains = []; // 全量视图：给车次罗盘用，不做夜行过滤
-  let daysCount = 3;
   let empty = 0;
   let dropped = 0;
   for (const f of files) {
@@ -158,16 +198,6 @@ async function main() {
   }
 
   trains.sort((a, b) => a.n.localeCompare(b.n));
-
-  let baseDate = null;
-  let daysReliable = false;
-  try {
-    const b = JSON.parse(await fs.readFile(path.join(DATA, 'index-base.json'), 'utf8'));
-    baseDate = b.baseDate;
-    daysReliable = b.complete === true;
-    daysCount = b.days || 3;
-  } catch {}
-  if (!daysReliable) daysMap.clear(); // 抓不全就当作每天都开，避免误杀车次
 
   const out = {
     meta: {

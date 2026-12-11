@@ -217,7 +217,14 @@ h1 {
   transition: .15s;
 }
 .chip:hover { color: var(--text); border-color: #3a4f78; }
+/* 出行日期：可单选可多选的日期 chip（与车次罗盘同一套交互） */
+.daychips { gap: 5px; margin-top: 6px; }
+.chip.day { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; padding: 3px 8px; min-width: 48px; }
+.chip.day b { font-weight: 600; font-size: 12.5px; }
+.chip.day i { font-style: normal; font-size: 10.5px; opacity: .68; font-variant-numeric: tabular-nums; }
+.chip.dayall { align-self: flex-end; margin-bottom: 3px; }
 .chip.on { background: rgba(245,181,68,.13); border-color: rgba(245,181,68,.5); color: var(--amber2); }
+.row .du .wk { display: block; margin-top: 2px; font-size: 10.5px; color: var(--amber2); opacity: .9; letter-spacing: .02em; }
 
 .filters { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; min-width: 0; }
 .filters > div { min-width: 0; }
