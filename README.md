@@ -1,10 +1,10 @@
 # 🌙 夜宿火车
 
-> **这个项目已经并入 [车次罗盘](https://et4f.github.io/train-compass/?tab=city)。**
-> 新的入口是 https://et4f.github.io/train-compass/ —— 同一个站点里，「看一座城」就是这里的全部功能，
-> 另一页「看两座城」解决「两座城市之间怎么走」。数据仍是每天 12306 更新一次，两个视图共用同一份。
+> **本项目已停止维护（2026-12-11）。** 功能全部并入 [车次罗盘](https://et4f.github.io/train-compass/?tab=city)：
+> 「看一座城」就是这里的全部功能，「看两座城」解决「两座城市之间怎么走」。
 >
-> 本仓库继续承担数据抓取与发布（`data/app.json` 推 main、全量推 `data` 分支），站点本身不再单独维护。
+> 线上页面 https://et4f.github.io/night-train/ 保留可访问，用于老链接跳转，但**不再更新**——
+> 数据抓取、界面改动都去 [et4f/train-compass](https://github.com/et4f/train-compass)。
 
 > 选一座城市，看看一晚上的火车能把你带到哪儿。
 
